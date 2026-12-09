@@ -1,0 +1,62 @@
+schema_version: 1
+
+context:
+  version: "1.6"
+
+package:
+  name: gcab
+  version: ${{ version }}
+
+source:
+  url: https://download.gnome.org/sources/gcab/${{ version }}/gcab-${{ version }}.tar.xz
+  sha256: 2f0c9615577c4126909e251f9de0626c3ee7a152376c15b5544df10fc87e560b
+  patches:
+    - 0001-Explicitly-specify-gir-dir.patch
+
+build:
+  number: 2
+  # Not supported on win
+  skip: win
+  script: build.sh
+
+requirements:
+  build:
+    - ${{ stdlib('c') }}
+    - ${{ compiler('c') }}
+    - ninja
+    - meson
+    - pkgconf
+    - vala
+    - gettext-tools
+    - gobject-introspection
+    - if: build_platform != target_platform
+      then:
+        - glib
+        - zlib
+  host:
+    - glib
+    - libgirepository
+    - if: not linux
+      then:
+        - libintl-devel
+    - zlib
+  run_exports:
+    - ${{ pin_subpackage('gcab', upper_bound='x') }}
+
+tests:
+  - script:
+      - test -f $PREFIX/lib/libgcab-1.0${SHLIB_EXT}
+      - gcab --version
+
+about:
+  homepage: https://github.com/GNOME/gcab
+  license: LGPL-2.1-or-later
+  license_file:
+    - COPYING
+  summary: A GObject library to create cabinet files
+  repository: https://github.com/GNOME/gcab
+
+extra:
+  recipe-maintainers:
+    - isuruf
+    - xhochy

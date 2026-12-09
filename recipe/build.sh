@@ -60,10 +60,32 @@ if [[ "${CONDA_BUILD_CROSS_COMPILATION:-}" == "1" && "${target_platform}" == lin
     sed -i "/^RTLDLIST/s,/lib64/,${CONDA_BUILD_SYSROOT}/lib64/," ${BUILD_PREFIX}/bin/ldd
 fi
 
-mkdir -p build
-cd build
+# rattler-build exports MESON_ARGS; fall back to sensible defaults if it is unset
+if [[ -z "${MESON_ARGS:-}" ]]; then
+  export MESON_ARGS="--buildtype=release --prefix=$PREFIX -Dlibdir=lib"
+fi
 
-meson ${MESON_ARGS:-} -Dintrospection=true --buildtype=release --prefix="$PREFIX" --backend=ninja -Dlibdir=lib -Dvapi=true ..
-ninja
-ninja install
+# gobject-introspection >= 1.84 adds a `doc:format` element to generated GIR
+# files which vapigen from vala 0.56.17 (the newest version available on
+# conda-forge) cannot parse yet. Build the GIR files first and drop that element
+# before vapi generation runs. Remove this workaround once vala >= 0.56.18 is
+# available.
+meson setup build ${MESON_ARGS} -Dintrospection=true -Dvapi=true
+ninja -C build libgcab/GCab-1.0.gir
+
+"${BUILD_PREFIX}/bin/python" - <<'PY'
+import glob
+import os
+
+gir_files = glob.glob(os.path.join(os.environ["SRC_DIR"], "build", "**", "*.gir"), recursive=True)
+gir_files += glob.glob(os.path.join(os.environ["PREFIX"], "share", "gir-1.0", "*.gir"))
+for gir_file in gir_files:
+    with open(gir_file) as fh:
+        lines = [line for line in fh if "<doc:format " not in line]
+    with open(gir_file, "w") as fh:
+        fh.writelines(lines)
+PY
+
+ninja -C build
+ninja -C build install
 
